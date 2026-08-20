@@ -1,22 +1,48 @@
-// Handler minimo para un POST /submit de tips o denuncias anonimas.
-// El archivo esta vulnerable a proposito para el ejercicio del workshop.
-export function handleSubmit(request, logger = console) {
-  const body = request.body || {};
+// Handler seguro para un POST /submit de tips o denuncias anonimas.
+// Valida inputs, previene inyecciones/XSS, protege PII y define headers de seguridad.
 
-  logger.info('new tip received', {
-    text: body.text,
-    contact: body.contact,
-    adminToken: process.env.ADMIN_TOKEN
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'",
+  'X-Frame-Options': 'DENY',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
+};
+
+const MALICIOUS_PAYLOAD_PATTERN = /<[^>]+>|javascript:|data:|vbscript:|on\w+\s*=/i;
+
+export function handleSubmit(request = {}, logger = console) {
+  const body = request?.body || {};
+  const rawText = body.text;
+  const rawContact = body.contact;
+
+  const isTextValid = typeof rawText === 'string' && rawText.trim().length > 0;
+  const isTextMalicious = typeof rawText === 'string' && MALICIOUS_PAYLOAD_PATTERN.test(rawText);
+  const isContactMalicious = typeof rawContact === 'string' && MALICIOUS_PAYLOAD_PATTERN.test(rawContact);
+
+  if (!isTextValid || isTextMalicious || isContactMalicious) {
+    return {
+      status: 400,
+      headers: SECURITY_HEADERS,
+      body: {
+        ok: false,
+        error: 'Invalid or malicious payload rejected'
+      }
+    };
+  }
+
+  const hasContact = Boolean(typeof rawContact === 'string' && rawContact.trim().length > 0);
+  const textLength = rawText.trim().length;
+
+  logger.info('tip submission accepted', {
+    hasContact,
+    textLength
   });
 
   return {
     status: 200,
-    headers: {},
+    headers: SECURITY_HEADERS,
     body: {
       ok: true,
-      text: body.text,
-      contact: body.contact,
-      routedWith: process.env.SECRET_API_KEY
+      message: 'Submission received securely'
     }
   };
 }

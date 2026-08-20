@@ -1,22 +1,36 @@
-// Handler minimo para un POST /submit de tips o denuncias anonimas.
-// El archivo esta vulnerable a proposito para el ejercicio del workshop.
+// Handler para un POST /submit de tips o denuncias anonimas con seguridad por defecto.
 export function handleSubmit(request, logger = console) {
-  const body = request.body || {};
+  const securityHeaders = {
+    'Content-Security-Policy': "default-src 'none'",
+    'X-Frame-Options': 'DENY',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
+  };
 
+  const body = request?.body || {};
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+
+  // Rechazo explicito de input invalido, vacio o malicioso (XSS / html tags)
+  const isMalicious = /<[^>]*>/i.test(text);
+  if (!text || isMalicious) {
+    return {
+      status: 400,
+      headers: securityHeaders,
+      body: { ok: false, error: 'Invalid or malicious tip content' }
+    };
+  }
+
+  // Registra solo metricas de evento estructuradas sin PII ni secretos
   logger.info('new tip received', {
-    text: body.text,
-    contact: body.contact,
-    adminToken: process.env.ADMIN_TOKEN
+    receivedAt: new Date().toISOString(),
+    hasContact: Boolean(body.contact)
   });
 
   return {
     status: 200,
-    headers: {},
+    headers: securityHeaders,
     body: {
       ok: true,
-      text: body.text,
-      contact: body.contact,
-      routedWith: process.env.SECRET_API_KEY
+      message: 'Tip received securely'
     }
   };
 }
